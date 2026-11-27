@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export MSYS_NO_PATHCONV=1
+export MSYS2_ARG_CONV_EXCL="*"
+
+resolve_neko_root() {
+  if [[ -n "${NEKO_LIB_DIR:-}" && -f "${NEKO_LIB_DIR}/lib/core.sh" ]]; then
+    printf '%s\n' "$NEKO_LIB_DIR"
+    return 0
+  fi
+
+  local self="${BASH_SOURCE[0]}"
+  local bin_dir
+  bin_dir="$(cd "$(dirname "$self")" && pwd)"
+  local candidate
+  for candidate in "$bin_dir/.." "$bin_dir/../lib/neko" "${PREFIX:-/usr}/lib/neko"; do
+    if [[ -f "$candidate/lib/core.sh" ]]; then
+      (cd "$candidate" && pwd)
+      return 0
+    fi
+  done
+
+  printf 'neko error: cannot locate neko runtime library directory\n' >&2
+  exit 1
+}
+
+NEKO_ROOT="$(resolve_neko_root)"
+export NEKO_ROOT
+
+# shellcheck source=/dev/null
+source "$NEKO_ROOT/lib/core.sh"
+# shellcheck source=/dev/null
+source "$NEKO_ROOT/lib/config.sh"
+[[ -f "$NEKO_ROOT/lib/rootfs.sh" ]] && source "$NEKO_ROOT/lib/rootfs.sh"
+[[ -f "$NEKO_ROOT/lib/proot.sh" ]] && source "$NEKO_ROOT/lib/proot.sh"
+[[ -f "$NEKO_ROOT/lib/layer.sh" ]] && source "$NEKO_ROOT/lib/layer.sh"
+[[ -f "$NEKO_ROOT/lib/wizard.sh" ]] && source "$NEKO_ROOT/lib/wizard.sh"
+
+neko_usage() {
+  cat <<'EOF'
+neko: lightweight, customizable rootless Linux manager for Termux (PRoot)
+
+Usage:
+  neko new                                   Interactive container setup wizard
+  neko install <distro|url|tarball> [opts]   Install a Linux instance
+  neko enter [name] [--user <user>]          Start interactive shell in instance
+  neko run <name> [--user <u>] [--] <cmd..>  Execute command inside instance
+  neko ls                                    List installed instances
+  neko default [name]                        Get or set default instance
+  neko config <name> [--show|--edit|--cmd]   Inspect, edit, or print proot cmd
+  neko config <name> --set KEY=VALUE         Update scalar config setting
+  neko layer list                            List built-in and custom layers
+  neko layer apply <name> [--user <u>] <l..> Apply stackable layer(s)
+  neko recipe list                           List built-in and custom distros
+  neko clone <src> <dest>                    Duplicate an instance
+  neko export <name> [output.tar.gz]         Backup instance to archive
+  neko import <archive> --name <id>          Restore bundle or raw rootfs
+  neko rm <name> [--yes]                     Delete an instance
+  neko cache [list|clean]                    Inspect or purge cached tarballs
+  neko doctor                                Check Termux/host dependencies
+EOF
+}
+
+main() {
+  local cmd="${1:---help}"
+  [[ $# -gt 0 ]] && shift
+
+  case "$cmd" in
+    -h|--help|help)
+      neko_usage
+      ;;
+    -V|--version|version)
+      printf 'neko %s\n' "$NEKO_VERSION"
+      ;;
+    default)
+      neko_cmd_default "$@"
+      ;;
+    config)
+      neko_cmd_config "$@"
+      ;;
+    doctor)
+      neko_cmd_doctor "$@"
+      ;;
+    new)
+      neko_cmd_new "$@"
+      ;;
+    install|add)
+      neko_cmd_install "$@"
+      ;;
+    enter|login|shell)
+      neko_cmd_enter "$@"
+      ;;
+    run|exec)
+      neko_cmd_run "$@"
+      ;;
+    ls|list)
+      neko_cmd_ls "$@"
+      ;;
+    rm|remove)
+      neko_cmd_rm "$@"
+      ;;
+    recipe|recipes)
+      neko_cmd_recipe "$@"
+      ;;
+    layer|layers)
+      neko_cmd_layer "$@"
+      ;;
+    clone)
+      neko_cmd_clone "$@"
+      ;;
+    export|backup)
+      neko_cmd_export "$@"
+      ;;
+    import|restore)
+      neko_cmd_import "$@"
+      ;;
+    cache)
+      neko_cmd_cache "$@"
+      ;;
+    *)
+      neko_err "unknown command '$cmd' (run 'neko --help')"
+      exit 1
+      ;;
+  esac
+}
+
+main "$@"
